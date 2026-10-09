@@ -1,10 +1,10 @@
 ---
 title: 基本Hook
-date: 2026-05-28
+date: 2026-10-09
 tags: [re, wiki]
 category: WIKI
 published: 2026-05-28
-description: 正在更新...
+description: 几种最常见的hook
 ---
 
 # Inline Hook
@@ -309,7 +309,7 @@ void install_hook(void *target, void *hook_fn) {
 本质就是再原函数前插入一个函数去修改函数行为（传参等），最后还是要重新调用原函数。
 
 
-# IAT/GOT HOOK
+# IAT/GOT Hook
 
 #### 原理
 
@@ -626,4 +626,84 @@ void iat_hook(HMODULE hMod, const char *funcName, void *hookFn)
 >
 > 找到名字匹配的条目后，**把 IAT 对应位置改成 hookFn 的地址**，之后所有通过这个模块调用该函数的代码都会走到你的 hook 函数。
 
-从PE模块层面找到导入函数表，遍历导入表函数名，匹配想要hook的函数名，根据函数名找对应偏移，替换指针。
+从PE模块层面找到导入函数表，遍历导入表函数名，匹配想要hook的函数名，根据函数名找对应偏移，替换指针，指向自己想要的函数即可。
+
+# EAT Hook
+
+针对于导出表的hook，让外部模块通过 `GetProcAddress`、加载器解析或 `dlsym` 拿到你的 Hook 函数，而不是原始函数。
+
+不论按目标函数名还是index查找，本质还是拿到程序RVA，然后按地址调用；所以hook时思路依旧是修改对应函数的RVA。
+
+导出表结构：
+
+```c
+IMAGE_EXPORT_DIRECTORY {
+    DWORD Characteristics;
+    DWORD TimeDateStamp;
+    WORD  MajorVersion;
+    WORD  MinorVersion;
+    DWORD Name;                 // 模块名 RVA
+    DWORD Base;                 // 序号基数
+    DWORD NumberOfFunctions;    // 导出函数总数
+    DWORD NumberOfNames;        // 按名字导出的数量
+    DWORD AddressOfFunctions;   // 函数地址数组 RVA
+    DWORD AddressOfNames;       // 函数名数组 RVA
+    DWORD AddressOfNameOrdinals;// 名字到函数索引的映射 RVA
+}
+```
+
+所以拿到目标函数位置，替换 `AddressOfFunctions[index]` 即可。
+
+伪代码：
+
+```cpp
+HMODULE hMod = GetModuleHandleA("kernel32.dll");
+BYTE* base = (BYTE*)hMod;
+
+// 解析PE文件
+auto dos = (IMAGE_DOS_HEADER*)base;
+auto nt  = (IMAGE_NT_HEADERS*)(base + dos->e_lfanew);
+
+auto& expDir = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT];
+auto exp = (IMAGE_EXPORT_DIRECTORY*)(base + expDir.VirtualAddress);
+
+// 拿到导出表数组
+DWORD* funcs = (DWORD*)(base + exp->AddressOfFunctions);
+DWORD* names = (DWORD*)(base + exp->AddressOfNames);
+WORD*  ords  = (WORD*)(base + exp->AddressOfNameOrdinals);
+
+// 寻找目标函数
+for (DWORD i = 0; i < exp->NumberOfNames; i++) {
+    char* name = (char*)(base + names[i]);
+    if (strcmp(name, "CreateFileW") == 0) {
+        WORD ord = ords[i];
+        void* original = (void*)(base + funcs[ord]);
+
+        DWORD oldProtect;
+        VirtualProtect(&funcs[ord], sizeof(DWORD), PAGE_READWRITE, &oldProtect);
+
+        // 写入 Hook 函数的 RVA
+        funcs[ord] = (DWORD)((BYTE*)MyCreateFileW - base);
+
+        VirtualProtect(&funcs[ord], sizeof(DWORD), oldProtect, &oldProtect);
+        break;
+    }
+}
+```
+
+对于ELF文件，没有 PE 导出表，对应的是 `.dynsym` 动态符号表。`dlsym` 通过 `.hash` / `.gnu.hash` 找到符号，返回 `st_value`。EAT Hook 对应修改 `.dynsym` 中目标符号的 `st_value` 。
+
+c
+
+```
+ElfW(Sym)* sym = find_dynsym("target_func");
+void* original = (void*)sym->st_value;
+
+long pageSize = sysconf(_SC_PAGESIZE);
+void* page = (void*)((uintptr_t)&sym->st_value & ~(pageSize - 1));
+mprotect(page, pageSize, PROT_READ | PROT_WRITE);
+sym->st_value = (ElfW(Addr))MyHook;
+mprotect(page, pageSize, PROT_READ);
+```
+
+但是Android 上更常用的是 Hook `dlsym` / `dlopen` 或 PLT/GOT，因为 linker 命名空间和只读保护更复杂，这里暂不细说。
