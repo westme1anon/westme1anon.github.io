@@ -1,6 +1,17 @@
 .custom-md {
+  p,
+  li {
+    line-height: 1.82;
+  }
+
   h1 {
     @apply text-3xl;
+  }
+
+  h2 {
+    position: relative;
+    padding-bottom: 0.45rem;
+    border-bottom: 1px dashed var(--line-divider);
   }
 
   h1,
@@ -26,17 +37,38 @@
 
   a:not(.no-styling) {
     @apply relative bg-none font-medium text-[var(--primary)]
-        underline decoration-[var(--link-underline)] decoration-1 decoration-dashed underline-offset-4;
+        underline decoration-1 underline-offset-4 rounded-md;
+    text-decoration-color: color-mix(in oklch, var(--primary) 45%, transparent);
+    padding: 0.06em 0.22em;
+    margin: 0 -0.1em;
     box-decoration-break: clone;
     -webkit-box-decoration-break: clone;
+    transition: background-color 0.16s ease, text-decoration-color 0.16s ease;
 
     &:hover,
     &:active {
-      @apply decoration-transparent;
-      background: var(--btn-plain-bg-hover);
-      border-bottom: 1px dashed var(--link-hover);
-      text-decoration: none;
+      background: color-mix(in oklch, var(--primary) 13%, transparent);
+      text-decoration-color: var(--primary);
     }
+  }
+
+  img {
+    border-radius: 0.75rem;
+    border: 1px solid var(--line-divider);
+    box-shadow: 0 8px 26px -14px rgba(15, 23, 42, 0.22);
+    margin-inline: auto;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  }
+
+  img:hover {
+    border-color: color-mix(in oklch, var(--primary) 34%, var(--line-divider));
+  }
+
+  figure figcaption {
+    text-align: center;
+    font-size: 0.8125rem;
+    color: var(--content-meta);
+    margin-top: 0.5rem;
   }
 
   code {
@@ -251,4 +283,8 @@
 }
 :root:not(.dark) .custom-md spoiler {
   --_spoiler-mask: color-mix(in oklch, var(--primary) 55%, white 45%);
+}
+
+:root.dark .custom-md img {
+  box-shadow: 0 10px 28px -14px rgba(0, 0, 0, 0.55);
 }

@@ -207,7 +207,7 @@ const transparentClass = shouldEnableTransparency
 
 <Layout title={title} banner={banner} description={description} lang={lang} setOGTypeArticle={setOGTypeArticle} postSlug={postSlug}>
 
-<script is:inline define:vars={{navbarTransparentMode: siteConfig.banner?.navbar?.transparentMode || "semi", defaultWallpaperMode: siteConfig.wallpaperMode.defaultMode, defaultPostListLayout: siteConfig.postListLayout?.defaultMode || "list"}}>
+<script is:inline define:vars={{navbarTransparentMode: siteConfig.banner?.navbar?.transparentMode || "semi", defaultWallpaperMode: siteConfig.wallpaperMode.defaultMode, defaultPostListLayout: siteConfig.postListLayout?.defaultMode || "list", BANNER_HEIGHT}}>
 	// 立即执行，在页面渲染前应用壁纸模式和布局模式，避免闪烁
 	(function() {
 		const wallpaperMode = localStorage.getItem('wallpaperMode') || defaultWallpaperMode;
@@ -256,10 +256,11 @@ const transparentClass = shouldEnableTransparency
 				const currentLayout = savedLayout || defaultPostListLayout;
 				mainGrid.setAttribute('data-layout-mode', currentLayout);
 				
-				// 根据布局模式显示或隐藏右侧边栏
+				// 根据布局模式显示或隐藏右侧边栏（文章页始终保留右侧栏以展示目录）
+				const isArticlePage = document.getElementById('post-container') !== null;
 				const rightSidebar = document.querySelector('.right-sidebar-container');
 				if (rightSidebar) {
-					if (currentLayout === 'grid') {
+					if (currentLayout === 'grid' && !isArticlePage) {
 						rightSidebar.classList.add('hidden-in-grid-mode');
 					} else {
 						rightSidebar.classList.remove('hidden-in-grid-mode');
@@ -493,7 +494,8 @@ const transparentClass = shouldEnableTransparency
 				const currentLayout = savedLayout || defaultPostListLayout;
 				mainGrid.setAttribute('data-layout-mode', currentLayout);
 				
-				if (currentLayout === 'grid') {
+				const isArticlePage = document.getElementById('post-container') !== null;
+				if (currentLayout === 'grid' && !isArticlePage) {
 					const rightSidebar = document.querySelector('.right-sidebar-container');
 					if (rightSidebar) {
 						rightSidebar.classList.add('hidden-in-grid-mode');
@@ -516,10 +518,16 @@ const transparentClass = shouldEnableTransparency
 				const currentLayout = savedLayout || defaultPostListLayout;
 				mainGrid.setAttribute('data-layout-mode', currentLayout);
 				
-				if (currentLayout === 'grid') {
+				const isArticlePage = document.getElementById('post-container') !== null;
+				if (currentLayout === 'grid' && !isArticlePage) {
 					const rightSidebar = document.querySelector('.right-sidebar-container');
 					if (rightSidebar) {
 						rightSidebar.classList.add('hidden-in-grid-mode');
+					}
+				} else {
+					const rightSidebar = document.querySelector('.right-sidebar-container');
+					if (rightSidebar) {
+						rightSidebar.classList.remove('hidden-in-grid-mode');
 					}
 				}
 			}
@@ -750,8 +758,8 @@ const transparentClass = shouldEnableTransparency
     </div>
 </div>
 
-<!-- 侧边栏TOC模式 -->
-{siteConfig.toc.enable && isSidebarTOC && (
+<!-- 侧边栏TOC模式：已集成在 RightSideBar 粘性区域中，无需额外的 2xl 悬浮外侧目录 -->
+{siteConfig.toc.enable && isSidebarTOC && !isBothSidebarMode && (
     <div class="absolute w-full z-0 hidden 2xl:block">
         <div class="relative max-w-[var(--page-width)] mx-auto">
             <div id="toc-wrapper" class:list={["hidden lg:block transition absolute top-0 w-[var(--toc-width)] items-center",
@@ -769,7 +777,7 @@ const transparentClass = shouldEnableTransparency
 )}
 
 <!-- 保留此元素以确保Swup正常工作 -->
-{(!siteConfig.toc.enable || isFloatTOC) && <div id="toc" class="hidden"></div>}
+{(!siteConfig.toc.enable || isFloatTOC || isBothSidebarMode) && <div id="toc" class="hidden"></div>}
 </Layout>
 
 <style>

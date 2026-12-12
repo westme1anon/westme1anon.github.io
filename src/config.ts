@@ -19,7 +19,7 @@ import { LinkPreset } from "./types/config";
 // 移除i18n导入以避免循环依赖
 
 // 定义站点语言
-const SITE_LANG = "en"; // 语言代码，例如：'en', 'zh_CN', 'ja' 等。
+const SITE_LANG = "zh_CN"; // 语言代码，例如：'en', 'zh_CN', 'ja' 等。
 const SITE_TIMEZONE = 8; //设置你的网站时区 from -12 to 12 default in UTC+8
 export const siteConfig: SiteConfig = {
 	title: "wes1's blog",
@@ -41,9 +41,9 @@ export const siteConfig: SiteConfig = {
 		anime: false, // 番剧页面开关
 		diary: false, // 日记页面开关
 		friends: true, // 友链页面开关
-		projects: true, // 项目页面开关
+		projects: false, // 项目页面开关
 		skills: false, // 技能页面开关
-		timeline: true, // 时间线页面开关
+		timeline: false, // 时间线页面开关
 		albums: false, // 相册页面开关
 		devices: false, // 设备页面开关
 	},
@@ -53,7 +53,7 @@ export const siteConfig: SiteConfig = {
 		// 顶栏标题文本
 		text: "",
 		// 顶栏标题图标路径，默认使用 public/assets/home/home.png
-		icon: "assets/home/circlekumiko0.png",
+		icon: "assets/home/circlekumiko0.webp",
 	},
 
 	bangumi: {
@@ -95,17 +95,10 @@ export const siteConfig: SiteConfig = {
 		// 支持单张图片或图片数组，当数组长度 > 1 时自动启用轮播
 		src: {
 			desktop: [
-				"/assets/mobile-banner/tou_tu.png" //相对于/public
-				
-				
-				
+				"/assets/desktop-banner/tou_tu.webp", //相对于/public
 			], // 桌面横幅图片
 			mobile: [
-				"/assets/mobile-banner/tou_tu.png"
-				  //相对于/public
-					
-				
-				
+				"/assets/desktop-banner/tou_tu.webp", //相对于/public
 			], // 移动横幅图片
 		}, // 使用本地横幅图片
 
@@ -162,7 +155,7 @@ export const siteConfig: SiteConfig = {
 	},
 	toc: {
 		enable: true, // 启用目录功能
-		mode: "float", // 目录显示模式："float" 悬浮按钮模式，"sidebar" 侧边栏模式
+		mode: "sidebar", // 目录显示模式："float" 悬浮按钮模式，"sidebar" 侧边栏模式
 		depth: 3, // 目录深度，1-6，1 表示只显示 h1 标题，2 表示显示 h1 和 h2 标题，依此类推
 		useJapaneseBadge: false, // 使用日语假名标记（あいうえお...）代替数字，开启后会将 1、2、3... 改为 あ、い、う...
 	},
@@ -201,12 +194,8 @@ export const siteConfig: SiteConfig = {
 };
 export const fullscreenWallpaperConfig: FullscreenWallpaperConfig = {
 	src: {
-		desktop: [
-
-		], // 桌面横幅图片
-		mobile: [
-
-		], // 移动横幅图片
+		desktop: ["/assets/desktop-banner/tou_tu.webp"], // 桌面横幅图片
+		mobile: ["/assets/desktop-banner/tou_tu.webp"], // 移动横幅图片
 	}, // 使用本地横幅图片
 	position: "center", // 壁纸位置，等同于 object-position
 	carousel: {
@@ -537,6 +526,22 @@ export const sidebarLayoutConfig: SidebarLayoutConfig = {
 			class: "onload-animation",
 			// 动画延迟时间
 			animationDelay: 250,
+		},
+		{
+			// 组件类型：文章目录组件（粘性固定在右侧栏，非文章页自动隐藏）
+			type: "toc",
+			// 是否启用该组件
+			enable: true,
+			// 组件显示顺序
+			order: 7,
+			// 组件位置："sticky" 表示粘性定位，随文章滚动吸附顶部
+			position: "sticky",
+			// 所在侧边栏
+			sidebar: "right",
+			// CSS 类名
+			class: "onload-animation",
+			// 动画延迟时间
+			animationDelay: 300,
 		},
 	],
 

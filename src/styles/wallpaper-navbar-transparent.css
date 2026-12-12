@@ -16,20 +16,23 @@
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18) !important;
 }
 
-/* 无壁纸模式：完全不透明，使用 var(--card-bg) */
-#navbar[data-dynamic-transparent="none"] > div {
-  backdrop-filter: none !important;
-  background: var(--card-bg) !important;
-  border: none !important;
-  border-radius: 0.75rem !important;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05) !important;
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
+/* 无壁纸模式：通透轻毛玻璃顶栏 + 克制细描边 */
+#navbar[data-dynamic-transparent="none"] > div,
+body.no-banner-mode:not(.wallpaper-transparent) #navbar > div {
+  backdrop-filter: blur(12px) !important;
+  -webkit-backdrop-filter: blur(12px) !important;
+  background: color-mix(in oklch, var(--card-bg) 82%, transparent) !important;
+  border: 1px solid rgba(15, 23, 42, 0.06) !important;
+  border-radius: 0.875rem !important;
+  box-shadow: 0 6px 24px -10px rgba(15, 23, 42, 0.1) !important;
+  transition: background-color 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease !important;
 }
 
-:root.dark #navbar[data-dynamic-transparent="none"] > div {
-  background: var(--card-bg) !important;
-  border: none !important;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15) !important;
+:root.dark #navbar[data-dynamic-transparent="none"] > div,
+:root.dark body.no-banner-mode:not(.wallpaper-transparent) #navbar > div {
+  background: color-mix(in oklch, var(--card-bg) 78%, transparent) !important;
+  border: 1px solid rgba(255, 255, 255, 0.075) !important;
+  box-shadow: 0 8px 28px -10px rgba(0, 0, 0, 0.42) !important;
 }
 
 /* 无壁纸模式下的子菜单和面板：完全不透明纯色 */

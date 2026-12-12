@@ -209,16 +209,56 @@ class CodeBlockCollapser {
 
 	toggleCollapse(codeBlock) {
 		const isCollapsed = codeBlock.classList.contains("collapsed");
+		const pre = codeBlock.querySelector(".frame pre");
 
-		requestAnimationFrame(() => {
+		if (pre) {
+			const collapsedPx = window.innerWidth <= 768 ? 72 : 80;
+			if (pre._collapseEndHandler) {
+				pre.removeEventListener("transitionend", pre._collapseEndHandler);
+				pre._collapseEndHandler = null;
+			}
+
 			if (isCollapsed) {
+				const startHeight =
+					pre.getBoundingClientRect().height || collapsedPx;
+				const targetHeight = pre.scrollHeight;
+				pre.style.maxHeight = `${startHeight}px`;
 				codeBlock.classList.remove("collapsed");
 				codeBlock.classList.add("expanded");
+				requestAnimationFrame(() => {
+					pre.style.maxHeight = `${targetHeight}px`;
+				});
 			} else {
+				const currentHeight = pre.scrollHeight;
+				pre.style.maxHeight = `${currentHeight}px`;
+				void pre.offsetHeight;
 				codeBlock.classList.remove("expanded");
 				codeBlock.classList.add("collapsed");
+				requestAnimationFrame(() => {
+					pre.style.maxHeight = `${collapsedPx}px`;
+				});
 			}
-		});
+
+			const onEnd = (e) => {
+				if (e.propertyName === "max-height") {
+					pre.style.maxHeight = "";
+					pre.removeEventListener("transitionend", onEnd);
+					pre._collapseEndHandler = null;
+				}
+			};
+			pre._collapseEndHandler = onEnd;
+			pre.addEventListener("transitionend", onEnd);
+		} else {
+			requestAnimationFrame(() => {
+				if (isCollapsed) {
+					codeBlock.classList.remove("collapsed");
+					codeBlock.classList.add("expanded");
+				} else {
+					codeBlock.classList.remove("expanded");
+					codeBlock.classList.add("collapsed");
+				}
+			});
+		}
 
 		const event = new CustomEvent("codeBlockToggle", {
 			detail: { collapsed: !isCollapsed, element: codeBlock },

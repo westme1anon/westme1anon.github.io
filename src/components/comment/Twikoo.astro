@@ -13,70 +13,111 @@ const config = {
 ---
 
 <div id="tcomment"></div>
-<script is:inline src="/scroll-protection.js"></script>
-<script is:inline src="/assets/js/twikoo.all.min.js"></script>
+<script is:inline defer src="/scroll-protection.js"></script>
 <script is:inline define:vars={{ config }}>
-  // 获取当前页面路径
-  function getCurrentPath() {
-    const pathname = window.location.pathname;
-    return pathname.endsWith('/') && pathname.length > 1 ? pathname.slice(0, -1) : pathname;
-  }
-  
-  // 动态创建配置对象
-  function createTwikooConfig() {
-    return {
-      ...config,
-      path: getCurrentPath(),
-      el: '#tcomment'
-    };
-  }
-  
-  // 初始化 Twikoo
-  function initTwikoo() {
-    if (typeof twikoo !== 'undefined') {
+  (function () {
+    // 获取当前页面路径
+    function getCurrentPath() {
+      const pathname = window.location.pathname;
+      return pathname.endsWith('/') && pathname.length > 1 ? pathname.slice(0, -1) : pathname;
+    }
+
+    // 动态创建配置对象
+    function createTwikooConfig() {
+      return {
+        ...config,
+        path: getCurrentPath(),
+        el: '#tcomment'
+      };
+    }
+
+    // 按需加载 Twikoo 脚本（仅加载一次）
+    function loadTwikooScript() {
+      if (typeof window.twikoo !== 'undefined') {
+        return Promise.resolve();
+      }
+      if (window.__twikooLoadingPromise) {
+        return window.__twikooLoadingPromise;
+      }
+      window.__twikooLoadingPromise = new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = '/assets/js/twikoo.all.min.js';
+        script.async = true;
+        script.onload = resolve;
+        script.onerror = reject;
+        document.body.appendChild(script);
+      });
+      return window.__twikooLoadingPromise;
+    }
+
+    // 初始化 Twikoo
+    function initTwikoo() {
       const commentEl = document.getElementById('tcomment');
-      if (commentEl) {
-        commentEl.innerHTML = '';
-        
-        const dynamicConfig = createTwikooConfig();
-        console.log('[Twikoo] 初始化配置:', dynamicConfig);
-        
-        twikoo.init(dynamicConfig).then(() => {
-          console.log('[Twikoo] 初始化完成');
-        }).catch((error) => {
+      if (!commentEl || commentEl.dataset.twikooInitialized === getCurrentPath()) {
+        return;
+      }
+      commentEl.dataset.twikooInitialized = getCurrentPath();
+      loadTwikooScript()
+        .then(() => {
+          if (typeof window.twikoo === 'undefined') return;
+          commentEl.innerHTML = '';
+          return window.twikoo.init(createTwikooConfig());
+        })
+        .catch((error) => {
+          delete commentEl.dataset.twikooInitialized;
           console.error('[Twikoo] 初始化失败:', error);
         });
+    }
+
+    // 使用 IntersectionObserver 懒加载评论区，避免阻塞首屏
+    function observeTwikoo() {
+      const commentEl = document.getElementById('tcomment');
+      if (!commentEl) return;
+
+      if (window.__twikooObserver) {
+        window.__twikooObserver.disconnect();
       }
+
+      if ('IntersectionObserver' in window) {
+        window.__twikooObserver = new IntersectionObserver(
+          (entries, obs) => {
+            if (entries.some((entry) => entry.isIntersecting)) {
+              obs.disconnect();
+              initTwikoo();
+            }
+          },
+          { rootMargin: '300px 0px' }
+        );
+        window.__twikooObserver.observe(commentEl);
+      } else {
+        initTwikoo();
+      }
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', observeTwikoo, { once: true });
     } else {
-      // 如果 Twikoo 未加载，稍后重试
-      setTimeout(initTwikoo, 500);
+      observeTwikoo();
     }
-  }
-  
-  // 页面加载时初始化
-  document.addEventListener('DOMContentLoaded', initTwikoo);
-  
-  // Swup 页面切换后重新初始化
-  if (window.swup && window.swup.hooks) {
-    window.swup.hooks.on('content:replace', function() {
-      setTimeout(initTwikoo, 200);
-    });
-  } else {
-    document.addEventListener('swup:enable', function() {
+
+    // Swup 页面切换后重新观察（仅注册一次）
+    if (!window.__twikooHooksRegistered) {
+      window.__twikooHooksRegistered = true;
+      const registerSwup = () => {
+        if (window.swup && window.swup.hooks) {
+          window.swup.hooks.on('content:replace', function () {
+            setTimeout(observeTwikoo, 150);
+          });
+        }
+      };
       if (window.swup && window.swup.hooks) {
-        window.swup.hooks.on('content:replace', function() {
-          setTimeout(initTwikoo, 200);
-        });
+        registerSwup();
+      } else {
+        document.addEventListener('swup:enable', registerSwup, { once: true });
       }
-    });
-  }
-  
-  // 自定义事件监听
-  document.addEventListener('mizuki:page:loaded', function() {
-    const commentEl = document.getElementById('tcomment');
-    if (commentEl) {
-      console.log('[Twikoo] 通过自定义事件重新初始化');
-      initTwikoo();
+      document.addEventListener('mizuki:page:loaded', function () {
+        observeTwikoo();
+      });
     }
-  });
+  })();
 </script>

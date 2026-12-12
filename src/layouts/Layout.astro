@@ -87,6 +87,7 @@ const getDefaultBanner = (): string => {
 	return "";
 };
 
+const rawBannerProp = banner;
 if (!banner || typeof banner !== "string" || banner.trim() === "") {
 	banner = getDefaultBanner();
 }
@@ -108,6 +109,16 @@ if (title) {
 let ogImageUrl: string | undefined;
 if (siteConfig.generateOgImages && postSlug) {
 	ogImageUrl = new URL(`/og/${postSlug}.png`, Astro.site).toString();
+} else if (
+	rawBannerProp &&
+	typeof rawBannerProp === "string" &&
+	(rawBannerProp.startsWith("http://") ||
+		rawBannerProp.startsWith("https://") ||
+		rawBannerProp.startsWith("/"))
+) {
+	ogImageUrl = new URL(rawBannerProp, Astro.site).toString();
+} else if (banner && (banner.startsWith("/") || banner.startsWith("http"))) {
+	ogImageUrl = new URL(banner, Astro.site).toString();
 }
 
 const favicons: Favicon[] =
@@ -173,49 +184,6 @@ if (siteConfig.font) {
 	data-overlayscrollbars-initialize
 >
 	<head>
-		<!-- 第三方分析脚本 - 延迟加载优化 -->
-		<script is:inline>
-			// 使用 requestIdleCallback 延迟加载第三方脚本
-			function loadAnalytics() {
-				// Google Tag Manager
-				(function (w, d, s, l, i) {
-					w[l] = w[l] || [];
-					w[l].push({
-						"gtm.start": new Date().getTime(),
-						event: "gtm.js",
-					});
-					var f = d.getElementsByTagName(s)[0],
-						j = d.createElement(s),
-						dl = l != "dataLayer" ? "&l=" + l : "";
-					j.async = true;
-					j.src =
-						"https://www.googletagmanager.com/gtm.js?id=" + i + dl;
-					f.parentNode.insertBefore(j, f);
-				})(window, document, "script", "dataLayer", "GTM-KRX3XGVH");
-
-				// Clarity
-				(function (c, l, a, r, i, t, y) {
-					c[a] =
-						c[a] ||
-						function () {
-							(c[a].q = c[a].q || []).push(arguments);
-						};
-					t = l.createElement(r);
-					t.async = 1;
-					t.src = "https://www.clarity.ms/tag/" + i;
-					y = l.getElementsByTagName(r)[0];
-					y.parentNode.insertBefore(t, y);
-				})(window, document, "clarity", "script", "tjr3vkhj8i");
-			}
-
-			// 在浏览器空闲时加载，或者在 3 秒后加载
-			if ("requestIdleCallback" in window) {
-				requestIdleCallback(loadAnalytics, { timeout: 3000 });
-			} else {
-				setTimeout(loadAnalytics, 3000);
-			}
-		</script>
-
 		<title>{pageTitle}</title>
 		<meta charset="UTF-8" />
 		<meta name="description" content={description || pageTitle} />
@@ -244,6 +212,7 @@ if (siteConfig.font) {
 		<meta property="twitter:url" content={Astro.url} />
 		<meta name="twitter:title" content={pageTitle} />
 		<meta name="twitter:description" content={description || pageTitle} />
+		{ogImageUrl && <meta name="twitter:image" content={ogImageUrl} />}
 		<meta name="viewport" content="width=device-width" />
 		<meta name="generator" content={Astro.generator} />
 		{
@@ -351,13 +320,6 @@ if (siteConfig.font) {
 		style={bodyFontFamily ? `font-family: ${bodyFontFamily};` : ""}
 		data-overlayscrollbars-initialize
 	>
-		<noscript
-			><iframe
-				src="https://www.googletagmanager.com/ns.html?id=GTM-KRX3XGVH"
-				height="0"
-				width="0"
-				style="display:none;visibility:hidden"></iframe></noscript
-		>
 		<!-- 页面顶部渐变高光效果 - 只在full和semifull模式下显示 -->
 		{shouldShowTopHighlight && <div class="top-gradient-highlight" />}
 
@@ -970,28 +932,21 @@ function disableAnimation() {
 			checkKatex();
 			initCustomScrollbar();
 
-			// 检查当前页面是否为文章页面（有TOC元素）
-			const tocWrapper = document.getElementById("toc-wrapper");
-			const isArticlePage = tocWrapper !== null;
-
-			// 只在文章页面重新初始化 TOC 组件
-			if (isArticlePage) {
-				const tocElement = document.querySelector("table-of-contents");
-				if (
-					tocElement &&
-					typeof (tocElement as any).init === "function"
-				) {
+			// 每次 Swup 内容替换后都重新初始化 TOC 组件（组件内部会自动判断是否为文章页并控制显隐）
+			const tocElements = document.querySelectorAll("table-of-contents");
+			tocElements.forEach((tocElement) => {
+				if (typeof (tocElement as any).init === "function") {
 					setTimeout(() => {
 						(tocElement as any).init();
 					}, 100);
 				}
+			});
 
-				// 重新初始化移动端 TOC 组件
-				if (typeof (window as any).mobileTOCInit === "function") {
-					setTimeout(() => {
-						(window as any).mobileTOCInit();
-					}, 100);
-				}
+			// 重新初始化移动端 TOC 组件
+			if (typeof (window as any).mobileTOCInit === "function") {
+				setTimeout(() => {
+					(window as any).mobileTOCInit();
+				}, 100);
 			}
 
 			// 重新初始化semifull模式的滚动检测
@@ -1208,7 +1163,6 @@ function disableAnimation() {
 		}
 	}
 
-	let backToTopBtn = document.getElementById("back-to-top-btn");
 	let toc = document.getElementById("toc-wrapper");
 	let navbar = document.getElementById("navbar-wrapper");
 
@@ -1230,16 +1184,8 @@ function disableAnimation() {
 		const scrollTop = document.documentElement.scrollTop;
 		const bannerHeight = window.innerHeight * (BANNER_HEIGHT / 100);
 
-		// 批量处理DOM操作
+		// 批量处理DOM操作（返回顶部按钮和阅读进度环由 BackToTop.astro 统一控制）
 		requestAnimationFrame(() => {
-			if (backToTopBtn) {
-				if (scrollTop > bannerHeight) {
-					backToTopBtn.classList.remove("hide");
-				} else {
-					backToTopBtn.classList.add("hide");
-				}
-			}
-
 			if (bannerEnabled && toc) {
 				if (scrollTop > bannerHeight) {
 					toc.classList.remove("toc-hide");

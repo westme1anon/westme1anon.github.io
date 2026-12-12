@@ -3,11 +3,24 @@
 
   .frame {
     @apply !shadow-none;
+    border: 1px solid var(--line-divider) !important;
+    border-radius: 0.75rem;
+    overflow: hidden;
+    box-shadow: 0 4px 18px -10px rgba(15, 23, 42, 0.12) !important;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  }
+
+  .frame:hover {
+    border-color: color-mix(in oklch, var(--primary) 28%, var(--line-divider)) !important;
   }
 
   .title {
     font-family: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
   }
+}
+
+:root.dark .expressive-code .frame {
+  box-shadow: 0 6px 22px -10px rgba(0, 0, 0, 0.48) !important;
 }
 
 /* 代码块折叠功能 - frame作为折叠按钮 */
@@ -35,16 +48,19 @@
 .expressive-code.collapsible .collapse-toggle-btn {
   all: initial;
   opacity: 0;
-  box-shadow: 0 0 8px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
   position: absolute;
-  active: scale-90;
   height: 2rem;
   width: 2rem;
   top: 0.75rem;
   right: 3.5rem;
   font-size: 0.875rem;
   border-radius: 0.5rem;
-  transition: all 0.15s ease-in-out;
+  border: 1px solid var(--line-divider);
+  transition:
+    opacity 0.18s ease,
+    transform 0.15s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.15s ease;
   z-index: 20;
   cursor: pointer;
   background: var(--btn-regular-bg);
@@ -102,8 +118,47 @@
 }
 
 .expressive-code.collapsible .frame pre {
-  transition: max-height 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: max-height 0.32s cubic-bezier(0.22, 1, 0.36, 1);
   position: relative;
+}
+
+/* 触屏/移动端设备常显复制与折叠按钮，避免无 hover 无法操作 */
+@media (hover: none), (max-width: 768px) {
+  .expressive-code.collapsible .collapse-toggle-btn,
+  .custom-md .copy-btn {
+    opacity: 0.88 !important;
+  }
+}
+
+/* 复制成功微反馈提示气泡 */
+.custom-md .copy-btn.success::after {
+  content: "已复制";
+  position: absolute;
+  right: calc(100% + 0.45rem);
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 0.2rem 0.55rem;
+  border-radius: 0.45rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+  color: #ffffff;
+  background: var(--primary);
+  box-shadow: 0 4px 12px color-mix(in oklch, var(--primary) 35%, transparent);
+  pointer-events: none;
+  animation: copy-toast-pop 0.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes copy-toast-pop {
+  from {
+    opacity: 0;
+    transform: translateY(-50%) translateX(4px) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(-50%) translateX(0) scale(1);
+  }
 }
 
 @media (max-width: 768px) {

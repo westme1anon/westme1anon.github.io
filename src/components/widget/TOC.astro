@@ -1,366 +1,587 @@
 ---
 import type { MarkdownHeading } from "astro";
-
-// import { siteConfig } from "../../config";
-
-// import { url } from "../../utils/url-utils";
+import I18nKey from "../../i18n/i18nKey";
+import { i18n } from "../../i18n/translation";
+import WidgetLayout from "./WidgetLayout.astro";
 
 interface Props {
 	class?: string;
-	headings: MarkdownHeading[];
+	style?: string;
+	headings?: MarkdownHeading[];
 }
 
-let { headings = [] } = Astro.props;
-
-let minDepth = 10;
-for (const heading of headings) {
-	minDepth = Math.min(minDepth, heading.depth);
-}
-
-const className = Astro.props.class;
-// const isPostsRoute =
-// 	Astro.url.pathname.includes("/posts/") || headings.length > 0;
-
-// const removeTailingHash = (text: string) => {
-// 	let lastIndexOfHash = text.lastIndexOf("#");
-// 	if (lastIndexOfHash !== text.length - 1) {
-// 		return text;
-// 	}
-//
-// 	return text.substring(0, lastIndexOfHash);
-// };
-
-// let heading1Count = 1;
-
-// const maxLevel = siteConfig.toc.depth;
+const { class: className = "", style = "", headings = [] } = Astro.props;
+const hasInitialHeadings = headings.length > 0;
 ---
-<table-of-contents class:list={[className, "group"]} id="toc">
-    <!-- TOC内容将由JavaScript动态生成 -->
-</table-of-contents>
+
+<WidgetLayout
+	id="sidebar-toc"
+	name={i18n(I18nKey.tableOfContents)}
+	class={`toc-widget-card ${className} ${hasInitialHeadings ? "" : "toc-card-hidden"}`.trim()}
+	style={style}
+>
+	<div class="toc-scroll-container" id="sidebar-toc-scroll">
+		<table-of-contents class="toc-content group relative block" id="sidebar-toc-content">
+			<!-- TOC 内容由客户端脚本动态生成，兼容 Swup 无刷新切换 -->
+		</table-of-contents>
+	</div>
+</WidgetLayout>
 
 <script>
 class TableOfContents extends HTMLElement {
-    tocEl: HTMLElement | null = null;
-    visibleClass = "visible";
-    observer: IntersectionObserver;
-    anchorNavTarget: HTMLElement | null = null;
-    headingIdxMap = new Map<string, number>();
-    headings: HTMLElement[] = [];
-    sections: HTMLElement[] = [];
-    tocEntries: HTMLAnchorElement[] = [];
-    active: boolean[] = [];
-    activeIndicator: HTMLElement | null = null;
+	scrollContainer: HTMLElement | null = null;
+	widgetCard: HTMLElement | null = null;
+	visibleClass = "visible";
+	observer: IntersectionObserver;
+	anchorNavTarget: HTMLElement | null = null;
+	headingIdxMap = new Map<string, number>();
+	headings: HTMLElement[] = [];
+	sections: HTMLElement[] = [];
+	tocEntries: HTMLAnchorElement[] = [];
+	active: boolean[] = [];
+	activeIndicator: HTMLElement | null = null;
+	clickBound = false;
+	retryTimer: number | null = null;
 
-    constructor() {
-        super();
-        this.observer = new IntersectionObserver(
-            this.markVisibleSection, { threshold: 0 }
-        );
-    };
+	constructor() {
+		super();
+		this.observer = new IntersectionObserver(this.markVisibleSection, {
+			rootMargin: "-80px 0px -30% 0px",
+			threshold: 0,
+		});
+	}
 
-    markVisibleSection = (entries: IntersectionObserverEntry[]) => {
-        entries.forEach((entry) => {
-            const id = entry.target.children[0]?.getAttribute("id");
-            const idx = id ? this.headingIdxMap.get(id) : undefined;
-            if (idx != undefined)
-                this.active[idx] = entry.isIntersecting;
+	markVisibleSection = (entries: IntersectionObserverEntry[]) => {
+		entries.forEach((entry) => {
+			const target = entry.target as HTMLElement;
+			const id =
+				target.getAttribute("id") ||
+				target.children[0]?.getAttribute("id") ||
+				target.querySelector("h1[id], h2[id], h3[id], h4[id], h5[id], h6[id]")?.getAttribute("id");
+			const idx = id ? this.headingIdxMap.get(id) : undefined;
+			if (idx !== undefined) {
+				this.active[idx] = entry.isIntersecting;
+			}
 
-            if (entry.isIntersecting && this.anchorNavTarget == entry.target.firstChild)
-                this.anchorNavTarget = null;
-        });
+			if (
+				entry.isIntersecting &&
+				this.anchorNavTarget &&
+				(this.anchorNavTarget === target || target.contains(this.anchorNavTarget))
+			) {
+				this.anchorNavTarget = null;
+			}
+		});
 
-        if (!this.active.includes(true))
-            this.fallback();
-        this.update();
-    };
+		if (!this.active.includes(true)) {
+			this.fallback();
+		}
+		this.update();
+	};
 
-    toggleActiveHeading = () => {
-        let i = this.active.length - 1;
-        let min = this.active.length - 1, max = -1;
-        while (i >= 0 && !this.active[i]) {
-            this.tocEntries[i].classList.remove(this.visibleClass);
-            i--;
-        }
-        while (i >= 0 && this.active[i]) {
-            this.tocEntries[i].classList.add(this.visibleClass);
-            min = Math.min(min, i);
-            max = Math.max(max, i);
-            i--;
-        }
-        while (i >= 0) {
-            this.tocEntries[i].classList.remove(this.visibleClass);
-            i--;
-        }
-        if (min > max) {
-            this.activeIndicator?.setAttribute("style", `opacity: 0`);
-        } else {
-            let parentOffset = this.tocEl?.getBoundingClientRect().top || 0;
-            let scrollOffset = this.tocEl?.scrollTop || 0;
-            let top = this.tocEntries[min].getBoundingClientRect().top - parentOffset + scrollOffset;
-            let bottom = this.tocEntries[max].getBoundingClientRect().bottom - parentOffset + scrollOffset;
-            this.activeIndicator?.setAttribute("style", `top: ${top}px; height: ${bottom - top}px`);
-        }
-    };
+	toggleActiveHeading = () => {
+		if (!this.tocEntries.length) return;
+		let i = this.active.length - 1;
+		let min = this.active.length - 1;
+		let max = -1;
 
-    scrollToActiveHeading = () => {
-        // If the TOC widget can accommodate both the topmost
-        // and bottommost items, scroll to the topmost item. 
-        // Otherwise, scroll to the bottommost one.
+		while (i >= 0 && !this.active[i]) {
+			this.tocEntries[i].classList.remove(this.visibleClass);
+			i--;
+		}
+		while (i >= 0 && this.active[i]) {
+			this.tocEntries[i].classList.add(this.visibleClass);
+			min = Math.min(min, i);
+			max = Math.max(max, i);
+			i--;
+		}
+		while (i >= 0) {
+			this.tocEntries[i].classList.remove(this.visibleClass);
+			i--;
+		}
 
-        if (this.anchorNavTarget || !this.tocEl) return;
-        const activeHeading =
-            document.querySelectorAll<HTMLDivElement>(`#toc .${this.visibleClass}`);
-        if (!activeHeading.length) return;
+		if (!this.activeIndicator) return;
+		if (min > max) {
+			this.activeIndicator.style.opacity = "0";
+		} else {
+			const top = this.tocEntries[min].offsetTop;
+			const bottom =
+				this.tocEntries[max].offsetTop + this.tocEntries[max].offsetHeight;
+			this.activeIndicator.style.opacity = "1";
+			this.activeIndicator.style.top = `${top}px`;
+			this.activeIndicator.style.height = `${bottom - top}px`;
+		}
+	};
 
-        const topmost = activeHeading[0];
-        const bottommost = activeHeading[activeHeading.length - 1];
-        const tocHeight = this.tocEl.clientHeight;
+	scrollToActiveHeading = () => {
+		if (this.anchorNavTarget || !this.scrollContainer) return;
+		const activeItems = this.querySelectorAll<HTMLElement>(
+			`a.${this.visibleClass}`,
+		);
+		if (!activeItems.length) return;
 
-        let top: number;
-        if (bottommost.getBoundingClientRect().bottom -
-            topmost.getBoundingClientRect().top < 0.9 * tocHeight)
-            top = topmost.offsetTop - 32;
-        else
-            top = bottommost.offsetTop - tocHeight * 0.8;
+		const topmost = activeItems[0];
+		const bottommost = activeItems[activeItems.length - 1];
+		const containerHeight = this.scrollContainer.clientHeight;
+		if (containerHeight <= 0) return;
 
-        this.tocEl.scrollTo({
-            top,
-            left: 0,
-            behavior: "smooth",
-        });
-    };
+		const activeTop = topmost.offsetTop;
+		const activeBottom = bottommost.offsetTop + bottommost.offsetHeight;
+		const viewTop = this.scrollContainer.scrollTop;
+		const viewBottom = viewTop + containerHeight;
 
-    update = () => {
-        requestAnimationFrame(() => {
-            this.toggleActiveHeading();
-            // requestAnimationFrame(() => {
-            this.scrollToActiveHeading();
-            // });
-        });
-    };
+		if (activeTop < viewTop + 24 || activeBottom > viewBottom - 24) {
+			let targetScrollTop: number;
+			if (activeBottom - activeTop < 0.7 * containerHeight) {
+				targetScrollTop = activeTop - containerHeight * 0.25;
+			} else {
+				targetScrollTop = activeBottom - containerHeight * 0.85;
+			}
+			this.scrollContainer.scrollTo({
+				top: Math.max(0, targetScrollTop),
+				left: 0,
+				behavior: "smooth",
+			});
+		}
+	};
 
-    fallback = () => {
-        if (!this.sections.length) return;
+	update = () => {
+		requestAnimationFrame(() => {
+			this.toggleActiveHeading();
+			this.scrollToActiveHeading();
+		});
+	};
 
-        for (let i = 0; i < this.sections.length; i++) {
-            let offsetTop = this.sections[i].getBoundingClientRect().top;
-            let offsetBottom = this.sections[i].getBoundingClientRect().bottom;
+	fallback = () => {
+		if (!this.headings.length) return;
+		this.active.fill(false);
 
-            if (this.isInRange(offsetTop, 0, window.innerHeight)
-                || this.isInRange(offsetBottom, 0, window.innerHeight)
-                || (offsetTop < 0 && offsetBottom > window.innerHeight)) {                    
-                this.markActiveHeading(i);
-            }
-            else if (offsetTop > window.innerHeight) break;
-        }
-    };
+		const scrollOffset = 100;
+		let lastPassedIdx = -1;
 
-    markActiveHeading = (idx: number)=> {
-        this.active[idx] = true;
-    };
+		for (let i = 0; i < this.headings.length; i++) {
+			const rect = this.headings[i].getBoundingClientRect();
+			if (rect.top <= scrollOffset) {
+				lastPassedIdx = i;
+			} else if (rect.top < window.innerHeight * 0.6 && lastPassedIdx === -1) {
+				this.active[i] = true;
+				break;
+			} else {
+				break;
+			}
+		}
 
-    handleAnchorClick = (event: Event) => {
-        const anchor = event
-            .composedPath()
-            .find((element) => element instanceof HTMLAnchorElement);
+		if (lastPassedIdx !== -1) {
+			this.active[lastPassedIdx] = true;
+		} else if (!this.active.includes(true) && this.headings.length > 0) {
+			this.active[0] = true;
+		}
+	};
 
-        if (anchor) {
-            event.preventDefault(); // 阻止默认的锚点跳转
-            
-            const id = decodeURIComponent(anchor.hash?.substring(1));
-            const targetElement = document.getElementById(id);
-            
-            if (targetElement) {
-                // 计算目标位置，与移动端保持一致
-                const navbarHeight = 80; // 导航栏高度
-                const targetTop = targetElement.getBoundingClientRect().top + window.scrollY - navbarHeight;
-                
-                // 使用与移动端相同的滚动方式
-                window.scrollTo({
-                    top: targetTop,
-                    behavior: "smooth"
-                });
-            }
-            
-            const idx = this.headingIdxMap.get(id);
-            if (idx !== undefined) {
-                this.anchorNavTarget = this.headings[idx];
-            } else {
-                this.anchorNavTarget = null;
-            }
-        }
-    };
+	handleAnchorClick = (event: Event) => {
+		const anchor = event
+			.composedPath()
+			.find((element): element is HTMLAnchorElement => element instanceof HTMLAnchorElement);
 
-    isInRange(value: number, min: number, max: number) {
-        return min < value && value < max;
-    };
+		if (anchor) {
+			event.preventDefault();
 
-    connectedCallback() {
-        // 优先监听动画结束，兜底定时初始化，确保二次刷新也能正常显示 TOC
-        const element = document.querySelector('.custom-md') || document.querySelector('.prose') || document.querySelector('.markdown-content');
-        let initialized = false;
-        const tryInit = () => {
-            if (!initialized) {
-                initialized = true;
-                this.init();
-            }
-        };
-        if (element) {
-            element.addEventListener('animationend', tryInit, { once: true });
-            // 兜底：无论动画是否触发，300ms后强制初始化一次
-            setTimeout(tryInit, 300);
-        } else {
-            // 没有动画元素，直接初始化，兜底再延迟一次
-            tryInit();
-            setTimeout(tryInit, 300);
-        }
-    };
+			const id = decodeURIComponent(anchor.hash?.substring(1) || "");
+			const targetElement = document.getElementById(id);
 
-    init() {
-        // 重新生成TOC内容
-        this.regenerateTOC();
+			if (targetElement) {
+				const navbarHeight = 80;
+				const targetTop =
+					targetElement.getBoundingClientRect().top +
+					window.scrollY -
+					navbarHeight;
 
-        this.tocEl = this;
+				window.scrollTo({
+					top: targetTop,
+					behavior: "smooth",
+				});
+			}
 
-        this.tocEl.addEventListener("click", this.handleAnchorClick, {
-            capture: true,
-        });
+			const idx = this.headingIdxMap.get(id);
+			if (idx !== undefined) {
+				this.anchorNavTarget = this.headings[idx];
+				this.active.fill(false);
+				this.active[idx] = true;
+				this.toggleActiveHeading();
+			} else {
+				this.anchorNavTarget = null;
+			}
+		}
+	};
 
-        this.activeIndicator = document.getElementById("active-indicator");
+	setCardVisible(visible: boolean) {
+		this.widgetCard =
+			this.widgetCard ||
+			(this.closest("widget-layout") as HTMLElement | null);
+		if (!this.widgetCard) return;
+		if (visible) {
+			this.widgetCard.classList.remove("toc-card-hidden");
+		} else {
+			this.widgetCard.classList.add("toc-card-hidden");
+		}
+	}
 
-        this.tocEntries = Array.from(
-            this.querySelectorAll<HTMLAnchorElement>("a[href^='#']")
-        );
+	cleanupObserver() {
+		if (this.retryTimer !== null) {
+			clearTimeout(this.retryTimer);
+			this.retryTimer = null;
+		}
+		this.observer.disconnect();
+		this.headingIdxMap.clear();
+		this.headings = [];
+		this.sections = [];
+		this.tocEntries = [];
+		this.active = [];
+		this.anchorNavTarget = null;
+	}
 
-        if (this.tocEntries.length === 0) return;
+	connectedCallback() {
+		const element =
+			document.querySelector(".custom-md") ||
+			document.querySelector(".markdown-content");
+		let initialized = false;
+		const tryInit = () => {
+			if (!initialized) {
+				initialized = true;
+				this.init();
+			}
+		};
+		if (element) {
+			element.addEventListener("animationend", tryInit, { once: true });
+			setTimeout(tryInit, 200);
+		} else {
+			tryInit();
+		}
+	}
 
-        this.sections = new Array(this.tocEntries.length);
-        this.headings = new Array(this.tocEntries.length);
-        for (let i = 0; i < this.tocEntries.length; i++) {
-            const id = decodeURIComponent(this.tocEntries[i].hash?.substring(1));
-            const heading = document.getElementById(id);
-            const section = heading?.parentElement;
-            if (heading instanceof HTMLElement && section instanceof HTMLElement) {
-                this.headings[i] = heading;
-                this.sections[i] = section;
-                this.headingIdxMap.set(id, i);
-            }
-        }
-        this.active = new Array(this.tocEntries.length).fill(false);
+	init(retryCount = 0) {
+		this.cleanupObserver();
+		this.scrollContainer = this.closest(".toc-scroll-container");
+		this.widgetCard = this.closest("widget-layout");
 
-        this.sections.forEach((section) =>
-            this.observer.observe(section)
-        );
+		const generated = this.regenerateTOC(retryCount);
+		if (!generated) return;
 
-        this.fallback();
-        this.update();
-    };
+		if (!this.clickBound) {
+			this.addEventListener("click", this.handleAnchorClick, {
+				capture: true,
+			});
+			this.clickBound = true;
+		}
 
-    regenerateTOC(retryCount = 0) {
-        // 检查是否为文章页面
-        const isPostPage = window.location.pathname.includes('/posts/') || 
-                          document.querySelector('.custom-md, .markdown-content') !== null;
-        if (!isPostPage) {
-            // 如果不是文章页面，隐藏TOC
-            this.innerHTML = '';
-            return;
-        }
-        // 从当前页面重新获取标题
-        const headings = Array.from(document.querySelectorAll('h1, h2, h3, h4, h5, h6'))
-            .filter(h => h.id)
-            .map(h => ({
-                depth: parseInt(h.tagName.substring(1)),
-                slug: h.id,
-                text: (h.textContent || '').replace(/#+\s*$/, '')
-            }));
-        // 如果没有标题，延迟重试最多3次
-        if (headings.length === 0 && retryCount < 3) {
-            setTimeout(() => this.regenerateTOC(retryCount + 1), 120);
-            return;
-        }
-        if (headings.length === 0) {
-            this.innerHTML = '';
-            return;
-        }
-        // 重新生成TOC HTML
-        const minDepth = Math.min(...headings.map(h => h.depth));
-        // 获取配置信息
-        const siteConfig = (window as any).siteConfig || {};
-        const maxLevel = siteConfig.toc?.depth || 3;
-        const useJapaneseBadge = siteConfig.toc?.useJapaneseBadge || false;
-        
-        // 添加调试信息
-        console.log('TOC Config in regenerateTOC:', { siteConfig: siteConfig.toc, maxLevel, useJapaneseBadge });
-        
-        // 日语片假名字符集
-        const japaneseKatakana = [
-            "ア", "イ", "ウ", "エ", "オ",
-            "カ", "キ", "ク", "ケ", "コ",
-            "サ", "シ", "ス", "セ", "ソ",
-            "タ", "チ", "ツ", "テ", "ト",
-            "ナ", "ニ", "ヌ", "ネ", "ノ",
-            "ハ", "ヒ", "フ", "ヘ", "ホ",
-            "マ", "ミ", "ム", "メ", "モ",
-            "ヤ", "ユ", "ヨ",
-            "ラ", "リ", "ル", "レ", "ロ",
-            "ワ", "ヲ", "ン"
-        ];
-        
-        let heading1Count = 1;
-        const tocHTML = headings
-            .filter(heading => heading.depth < minDepth + maxLevel)
-            .map(heading => {
-                const depthClass = heading.depth === minDepth ? '' : 
-                    heading.depth === minDepth + 1 ? 'ml-4' : 'ml-8';
-                
-                let badgeContent = '';
-                if (heading.depth === minDepth) {
-                    if (useJapaneseBadge && heading1Count - 1 < japaneseKatakana.length) {
-                        badgeContent = japaneseKatakana[heading1Count - 1];
-                    } else {
-                        badgeContent = heading1Count.toString();
-                    }
-                    heading1Count++;
-                } else if (heading.depth === minDepth + 1) {
-                    badgeContent = '<div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div>';
-                } else {
-                    badgeContent = '<div class="transition w-1.5 h-1.5 rounded-sm bg-black/5 dark:bg-white/10"></div>';
-                }
-                
-                return `<a href="#${heading.slug}" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2">
-                    <div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ${depthClass} ${heading.depth === minDepth ? 'bg-[var(--toc-badge-bg)] text-[var(--btn-content)]' : ''}">
-                        ${badgeContent}
-                    </div>
-                    <div class="transition text-sm ${heading.depth <= minDepth + 1 ? 'text-50' : 'text-30'}">${heading.text}</div>
-                </a>`;
-            }).join('');
-        this.innerHTML = tocHTML + '<div id="active-indicator" style="opacity: 0" class="-z-10 absolute bg-[var(--toc-btn-hover)] left-0 right-0 rounded-xl transition-all group-hover:bg-transparent border-2 border-[var(--toc-btn-hover)] group-hover:border-[var(--toc-btn-active)] border-dashed"></div>';
-    }
+		this.activeIndicator = this.querySelector("#sidebar-active-indicator");
+		this.tocEntries = Array.from(
+			this.querySelectorAll<HTMLAnchorElement>("a[href^='#']"),
+		);
 
-    disconnectedCallback() {
-        this.sections.forEach((section) =>
-            this.observer.unobserve(section)
-        );
-        this.observer.disconnect();
-        this.tocEl?.removeEventListener("click", this.handleAnchorClick);
-    };
+		if (this.tocEntries.length === 0) {
+			this.setCardVisible(false);
+			return;
+		}
+
+		this.sections = [];
+		this.headings = [];
+		for (let i = 0; i < this.tocEntries.length; i++) {
+			const id = decodeURIComponent(this.tocEntries[i].hash?.substring(1) || "");
+			const heading = document.getElementById(id);
+			if (heading instanceof HTMLElement) {
+				const parent = heading.parentElement;
+				const observeTarget =
+					parent instanceof HTMLElement && parent.tagName === "SECTION"
+						? parent
+						: heading;
+				this.headings.push(heading);
+				this.sections.push(observeTarget);
+				this.headingIdxMap.set(id, this.headings.length - 1);
+			}
+		}
+
+		this.active = new Array(this.tocEntries.length).fill(false);
+
+		this.sections.forEach((section) => this.observer.observe(section));
+
+		this.fallback();
+		this.update();
+	}
+
+	regenerateTOC(retryCount = 0): boolean {
+		const contentRoot =
+			document.querySelector("#post-container .custom-md") ||
+			document.querySelector("#post-container .markdown-content");
+		const isPostPage =
+			document.getElementById("post-container") !== null && contentRoot !== null;
+
+		if (!isPostPage || !contentRoot) {
+			this.innerHTML = "";
+			this.setCardVisible(false);
+			return false;
+		}
+
+		const headings = Array.from(
+			contentRoot.querySelectorAll("h1[id], h2[id], h3[id], h4[id], h5[id], h6[id]"),
+		).map((h) => ({
+			depth: Number.parseInt(h.tagName.substring(1), 10),
+			slug: h.id,
+			text: (h.textContent || "").replace(/#+\s*$/, "").trim(),
+		}));
+
+		if (headings.length === 0 && retryCount < 3) {
+			this.retryTimer = window.setTimeout(() => this.init(retryCount + 1), 120);
+			return false;
+		}
+
+		if (headings.length === 0) {
+			this.innerHTML = "";
+			this.setCardVisible(false);
+			return false;
+		}
+
+		const minDepth = Math.min(...headings.map((h) => h.depth));
+		const siteConfig = (window as any).siteConfig || {};
+		const maxLevel = siteConfig.toc?.depth || 3;
+		const useJapaneseBadge = siteConfig.toc?.useJapaneseBadge || false;
+
+		const japaneseKatakana = [
+			"ア", "イ", "ウ", "エ", "オ",
+			"カ", "キ", "ク", "ケ", "コ",
+			"サ", "シ", "ス", "セ", "ソ",
+			"タ", "チ", "ツ", "テ", "ト",
+			"ナ", "ニ", "ヌ", "ネ", "ノ",
+			"ハ", "ヒ", "フ", "ヘ", "ホ",
+			"マ", "ミ", "ム", "メ", "モ",
+			"ヤ", "ユ", "ヨ",
+			"ラ", "リ", "ル", "レ", "ロ",
+			"ワ", "ヲ", "ン",
+		];
+
+		const escapeHtml = (str: string) =>
+			str
+				.replace(/&/g, "&amp;")
+				.replace(/</g, "&lt;")
+				.replace(/>/g, "&gt;")
+				.replace(/"/g, "&quot;");
+
+		let heading1Count = 1;
+		const filtered = headings.filter((h) => h.depth < minDepth + maxLevel);
+
+		if (filtered.length === 0) {
+			this.innerHTML = "";
+			this.setCardVisible(false);
+			return false;
+		}
+
+		const tocHTML = filtered
+			.map((heading) => {
+				const level = heading.depth - minDepth;
+				const indentClass =
+					level === 0 ? "" : level === 1 ? "ml-3" : "ml-6";
+				const safeText = escapeHtml(heading.text);
+
+				let badgeHtml = "";
+				if (level === 0) {
+					const label =
+						useJapaneseBadge && heading1Count - 1 < japaneseKatakana.length
+							? japaneseKatakana[heading1Count - 1]
+							: heading1Count.toString();
+					heading1Count++;
+					badgeHtml = `<span class="toc-badge toc-badge-index">${label}</span>`;
+				} else if (level === 1) {
+					badgeHtml = `<span class="toc-badge"><span class="toc-badge-dot"></span></span>`;
+				} else {
+					badgeHtml = `<span class="toc-badge"><span class="toc-badge-dot toc-badge-dot-sm"></span></span>`;
+				}
+
+				const labelClass =
+					level === 0
+						? "toc-label toc-label-primary font-medium"
+						: level === 1
+							? "toc-label toc-label-primary"
+							: "toc-label toc-label-secondary";
+
+				return `<a href="#${encodeURIComponent(heading.slug)}" title="${safeText}" class="toc-item toc-level-${level} ${indentClass}">${badgeHtml}<span class="${labelClass}">${safeText}</span></a>`;
+			})
+			.join("");
+
+		this.innerHTML =
+			'<div id="sidebar-active-indicator" class="toc-active-indicator" style="opacity: 0"></div>' +
+			tocHTML;
+		this.setCardVisible(true);
+		return true;
+	}
+
+	disconnectedCallback() {
+		this.cleanupObserver();
+		if (this.clickBound) {
+			this.removeEventListener("click", this.handleAnchorClick, {
+				capture: true,
+			});
+			this.clickBound = false;
+		}
+	}
 }
 
 if (!customElements.get("table-of-contents")) {
-    customElements.define("table-of-contents", TableOfContents);
+	customElements.define("table-of-contents", TableOfContents);
 }
 </script>
 
-<style>
-  table-of-contents#toc {
-      max-height: 100%;
-      overflow: auto;
-      position: relative;
-      scroll-behavior: smooth;
-      display: block;
-  }
+<style is:global>
+	.toc-card-hidden {
+		display: none !important;
+	}
 
-  table-of-contents#toc::-webkit-scrollbar {
-      display: none;
-  }
+	.toc-scroll-container {
+		max-height: calc(100vh - 8.5rem);
+		overflow-y: auto;
+		overflow-x: hidden;
+		padding-right: 0.25rem;
+		scrollbar-width: thin;
+		scrollbar-color: var(--line-color) transparent;
+	}
+
+	.toc-scroll-container::-webkit-scrollbar {
+		width: 4px;
+	}
+
+	.toc-scroll-container::-webkit-scrollbar-track {
+		background: transparent;
+	}
+
+	.toc-scroll-container::-webkit-scrollbar-thumb {
+		background: var(--line-color);
+		border-radius: 9999px;
+	}
+
+	.toc-scroll-container::-webkit-scrollbar-thumb:hover {
+		background: var(--primary);
+	}
+
+	table-of-contents.toc-content {
+		position: relative;
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+	}
+
+	table-of-contents.toc-content .toc-active-indicator {
+		position: absolute;
+		left: 0;
+		right: 0;
+		border-radius: 0.75rem;
+		background: var(--toc-btn-hover);
+		border: 1px solid color-mix(in oklch, var(--primary) 28%, transparent);
+		pointer-events: none;
+		transition: top 0.2s cubic-bezier(0.4, 0, 0.2, 1),
+			height 0.2s cubic-bezier(0.4, 0, 0.2, 1),
+			opacity 0.2s ease;
+		z-index: 0;
+	}
+
+	table-of-contents.toc-content .toc-item {
+		position: relative;
+		z-index: 1;
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		padding: 0.45rem 0.5rem;
+		border-radius: 0.75rem;
+		text-decoration: none;
+		transition: background-color 0.15s ease, color 0.15s ease;
+		min-width: 0;
+	}
+
+	table-of-contents.toc-content .toc-item:hover {
+		background: var(--toc-btn-hover);
+	}
+
+	table-of-contents.toc-content .toc-item:active {
+		background: var(--toc-btn-active);
+	}
+
+	table-of-contents.toc-content .toc-badge {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 1.25rem;
+		height: 1.25rem;
+		flex-shrink: 0;
+		border-radius: 0.375rem;
+		font-size: 0.75rem;
+		font-weight: 700;
+		transition: background-color 0.15s ease, color 0.15s ease;
+	}
+
+	table-of-contents.toc-content .toc-badge-index {
+		background: var(--toc-badge-bg);
+		color: var(--btn-content);
+	}
+
+	table-of-contents.toc-content .toc-item.visible .toc-badge-index {
+		background: var(--primary);
+		color: #ffffff;
+	}
+
+	table-of-contents.toc-content .toc-badge-dot {
+		width: 0.45rem;
+		height: 0.45rem;
+		border-radius: 9999px;
+		background: var(--toc-badge-bg);
+		transition: background-color 0.15s ease, transform 0.15s ease;
+	}
+
+	table-of-contents.toc-content .toc-badge-dot-sm {
+		width: 0.32rem;
+		height: 0.32rem;
+		background: rgba(0, 0, 0, 0.22);
+	}
+
+	:root.dark table-of-contents.toc-content .toc-badge-dot-sm {
+		background: rgba(255, 255, 255, 0.25);
+	}
+
+	table-of-contents.toc-content .toc-item.visible .toc-badge-dot {
+		background: var(--primary);
+		transform: scale(1.15);
+	}
+
+	table-of-contents.toc-content .toc-label {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		flex: 1;
+		min-width: 0;
+		line-height: 1.4;
+		transition: color 0.15s ease;
+	}
+
+	table-of-contents.toc-content .toc-label-primary {
+		font-size: 0.875rem;
+		color: rgba(0, 0, 0, 0.65);
+	}
+
+	:root.dark table-of-contents.toc-content .toc-label-primary {
+		color: rgba(255, 255, 255, 0.65);
+	}
+
+	table-of-contents.toc-content .toc-label-secondary {
+		font-size: 0.8125rem;
+		color: rgba(0, 0, 0, 0.45);
+	}
+
+	:root.dark table-of-contents.toc-content .toc-label-secondary {
+		color: rgba(255, 255, 255, 0.45);
+	}
+
+	table-of-contents.toc-content .toc-item:hover .toc-label,
+	table-of-contents.toc-content .toc-item.visible .toc-label {
+		color: var(--primary);
+	}
+
+	table-of-contents.toc-content .toc-item.visible .toc-label {
+		font-weight: 600;
+	}
 </style>

@@ -65,10 +65,18 @@ function initPageLayout(pageType) {
 	});
 }
 
+function isArticlePage() {
+	return document.getElementById("post-container") !== null;
+}
+
 /**
  * 隐藏右侧边栏
  */
 function hideRightSidebar() {
+	if (isArticlePage()) {
+		showRightSidebar();
+		return;
+	}
 	const rightSidebar = document.querySelector(".right-sidebar-container");
 	if (rightSidebar) {
 		// 添加隐藏类

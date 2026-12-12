@@ -944,6 +944,11 @@ async function compressFonts() {
 						console.log(
 							`✓ ${fontFile} → ${baseName}.woff2 (${(compressedSize / 1024).toFixed(2)} KB, reduced ${reduction}%)`,
 						);
+						// 删除 dist 中未压缩的原始 TTF/OTF，避免部署大体积源字体
+						const rawDistFont = path.join(distFontDir, fontFile);
+						if (fs.existsSync(rawDistFont)) {
+							fs.unlinkSync(rawDistFont);
+						}
 						processedCount++;
 					}
 				} else {

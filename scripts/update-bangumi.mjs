@@ -200,8 +200,34 @@ async function processData(items, status) {
 	return results;
 }
 
+async function isAnimePageEnabled() {
+	try {
+		const configContent = await fs.readFile(CONFIG_PATH, "utf-8");
+		const featureMatch = configContent.match(
+			/featurePages:\s*\{([\s\S]*?)\}/,
+		);
+		if (featureMatch) {
+			const animeMatch = featureMatch[1].match(/anime:\s*(true|false)/);
+			if (animeMatch) {
+				return animeMatch[1] === "true";
+			}
+		}
+		return false;
+	} catch (error) {
+		return false;
+	}
+}
+
 async function main() {
 	console.log("Initializing Bangumi data update script...");
+
+	const animeEnabled = await isAnimePageEnabled();
+	if (!animeEnabled) {
+		console.log(
+			"Detected featurePages.anime is false, skipping Bangumi data update.",
+		);
+		return;
+	}
 
 	const animeMode = await getAnimeModeFromConfig();
 	if (animeMode !== "bangumi") {
